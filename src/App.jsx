@@ -1,5 +1,5 @@
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import toast, { Toaster } from "react-hot-toast";
 
 import Header from "./components/Header";
@@ -8,20 +8,21 @@ import TransactionList from "./components/TransactionList";
 
 function App() {
 
-    const [transactions, setTransactions] = useState([
+    // Default Transactions
+    const defaultTransactions = [
         {
             id: 1,
-            details: "College Training",
-            amount: 45000,
+            details: "Tech Course",
+            amount: 50000,
             type: "income",
-            category: "Utilities"
+            category: "Tech"
         },
         {
             id: 2,
-            details: "Gemini Subscription",
+            details: "Rent",
             amount: 5200,
             type: "expense",
-            category: "Tech"
+            category: "Rent"
         },
         {
             id: 3,
@@ -51,33 +52,69 @@ function App() {
             type: "income",
             category: "Salary"
         }
-    ]);
+    ];
+
+    // Load Transactions from LocalStorage
+    const [transactions, setTransactions] = useState(() => {
+
+        const savedTransactions = localStorage.getItem("transactions");
+
+        return savedTransactions
+            ? JSON.parse(savedTransactions)
+            : defaultTransactions;
+
+    });
+
+    // Save Transactions to LocalStorage
+    useEffect(() => {
+
+        localStorage.setItem(
+            "transactions",
+            JSON.stringify(transactions)
+        );
+
+    }, [transactions]);
+
 
     // Dashboard Calculations
     const totalIncome = transactions
         .filter(item => item.type === "income")
-        .reduce((total, item) => total + item.amount, 0);
+        .reduce((total, item) => total + Number(item.amount), 0);
 
     const totalExpense = transactions
         .filter(item => item.type === "expense")
-        .reduce((total, item) => total + item.amount, 0);
+        .reduce((total, item) => total + Number(item.amount), 0);
 
     const netBalance = totalIncome - totalExpense;
 
+
     // Add Transaction
     const addTransaction = useCallback((newTransaction) => {
-        setTransactions(prev => [...prev, newTransaction]);
+
+        setTransactions(prev => [
+            ...prev,
+            {
+                ...newTransaction,
+                id: Date.now() + Math.random()
+            }
+        ]);
+
         toast.success("Transaction Added Successfully!");
+
     }, []);
+
 
     // Delete Transaction
     const deleteTransaction = useCallback((id) => {
+
         setTransactions(prev =>
             prev.filter(item => item.id !== id)
         );
 
         toast.success("Transaction Deleted Successfully!");
+
     }, []);
+
 
     // Edit Transaction
     const editTransaction = useCallback((transaction) => {
@@ -101,7 +138,11 @@ function App() {
 
         if (amount === null) return;
 
-        if (!amount.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+        if (
+            !amount.trim() ||
+            !Number.isFinite(Number(amount)) ||
+            Number(amount) <= 0
+        ) {
             toast.error("Enter valid amount!");
             return;
         }
@@ -134,6 +175,7 @@ function App() {
         toast.success("Transaction Updated Successfully!");
 
     }, []);
+
 
     return (
         <>
