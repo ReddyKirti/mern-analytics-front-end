@@ -5,78 +5,54 @@ import toast, { Toaster } from "react-hot-toast";
 import Header from "./components/Header";
 import TransactionForm from "./components/TransactionForm";
 import TransactionList from "./components/TransactionList";
+import UpdateTransactionForm from "./components/UpdateTransactionForm";
+const API_URL = "https://mern-analytics-back-end-five.vercel.app/transaction";
+
+
+const formatTransaction = (item) => ({
+    id: item._id,
+    details: item.title || item.description || "",
+    amount: Number(item.amount),
+    type: item.type,
+    category: item.category,
+    date: item.date
+});
 
 function App() {
 
-    // Default Transactions
-    const defaultTransactions = [
-        {
-            id: 1,
-            details: "Tech Course",
-            amount: 50000,
-            type: "income",
-            category: "Tech"
-        },
-        {
-            id: 2,
-            details: "Rent",
-            amount: 5200,
-            type: "expense",
-            category: "Rent"
-        },
-        {
-            id: 3,
-            details: "Dinner",
-            amount: 1000,
-            type: "expense",
-            category: "Food"
-        },
-        {
-            id: 4,
-            details: "Marketing",
-            amount: 1200,
-            type: "expense",
-            category: "Utilities"
-        },
-        {
-            id: 5,
-            details: "Dec Month Rent",
-            amount: 12000,
-            type: "expense",
-            category: "Rent"
-        },
-        {
-            id: 6,
-            details: "Monthly Salary",
-            amount: 135000,
-            type: "income",
-            category: "Salary"
+    const [transactions, setTransactions] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    // Selected transaction for update
+    const [selectedTransaction, setSelectedTransaction] = useState(null);
+
+    // GET ALL TRANSACTIONS FROM MONGODB
+    const fetchTransactions = useCallback(async () => {
+        try {
+            const response = await fetch(`${API_URL}/get`);
+            const result = await response.json();
+
+            if (!response.ok || !result.status) {
+                throw new Error(result.message || "Unable to fetch transactions");
+            }
+
+            setTransactions(result.data.map(formatTransaction));
+
+        } catch (error) {
+            console.error("Fetch Error:", error);
+            toast.error("Unable to fetch transactions!");
+
+        } finally {
+            setLoading(false);
         }
-    ];
+    }, []);
 
-    // Load Transactions from LocalStorage
-    const [transactions, setTransactions] = useState(() => {
-
-        const savedTransactions = localStorage.getItem("transactions");
-
-        return savedTransactions
-            ? JSON.parse(savedTransactions)
-            : defaultTransactions;
-
-    });
-
-    // Save Transactions to LocalStorage
     useEffect(() => {
-
-        localStorage.setItem(
-            "transactions",
-            JSON.stringify(transactions)
-        );
-
-    }, [transactions]);
+        fetchTransactions();
+    }, [fetchTransactions]);
 
 
-    // Dashboard Calculations
+    // DASHBOARD CALCULATIONS
     const totalIncome = transactions
         .filter(item => item.type === "income")
         .reduce((total, item) => total + Number(item.amount), 0);
@@ -88,93 +64,126 @@ function App() {
     const netBalance = totalIncome - totalExpense;
 
 
-    // Add Transaction
-    const addTransaction = useCallback((newTransaction) => {
+    // ADD TRANSACTION TO MONGODB
+    const addTransaction = useCallback(async (newTransaction) => {
+        try {
+            const response = await fetch(`${API_URL}/create`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    title: newTransaction.details.trim(),
+                    amount: Number(newTransaction.amount),
+                    type: newTransaction.type,
+                    category: newTransaction.category,
+                    description: newTransaction.details.trim()
+                })
+            });
 
-        setTransactions(prev => [
-            ...prev,
-            {
-                ...newTransaction,
-                id: Date.now() + Math.random()
+            const result = await response.json();
+
+            if (!response.ok || !result.status) {
+                throw new Error(result.message || "Transaction not added");
             }
-        ]);
 
-        toast.success("Transaction Added Successfully!");
+            setTransactions(prev => [
+                ...prev,
+                formatTransaction(result.data)
+            ]);
 
+            toast.success("Transaction Added Successfully!");
+
+        } catch (error) {
+            console.error("Add Error:", error);
+            toast.error(error.message || "Unable to add transaction!");
+        }
     }, []);
 
 
-    // Delete Transaction
-    const deleteTransaction = useCallback((id) => {
+    // DELETE TRANSACTION FROM MONGODB
+    const deleteTransaction = useCallback(async (id) => {
+        try {
+            const response = await fetch(`${API_URL}/delete/${id}`, {
+                method: "DELETE"
+            });
 
-        setTransactions(prev =>
-            prev.filter(item => item.id !== id)
-        );
+            const result = await response.json();
 
-        toast.success("Transaction Deleted Successfully!");
+            if (!response.ok || !result.status) {
+                throw new Error(result.message || "Delete failed");
+            }
 
+            setTransactions(prev =>
+                prev.filter(item => item.id !== id)
+            );
+
+            toast.success("Transaction Deleted Successfully!");
+
+        } catch (error) {
+            console.error("Delete Error:", error);
+            toast.error(error.message || "Unable to delete transaction!");
+        }
     }, []);
 
 
-    // Edit Transaction
+    // OPEN UPDATE TRANSACTION FORM
     const editTransaction = useCallback((transaction) => {
+        setSelectedTransaction(transaction);
+    }, []);
 
-        const details = window.prompt(
-            "Enter Details:",
-            transaction.details
-        );
 
-        if (details === null) return;
+    // UPDATE TRANSACTION IN MONGODB
+    const updateTransaction = useCallback(async (updatedTransaction) => {
 
-        if (!details.trim()) {
-            toast.error("Details cannot be empty!");
-            return;
+        try {
+            const response = await fetch(
+                `${API_URL}/update/${updatedTransaction.id}`,
+                {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        title: updatedTransaction.details.trim(),
+                        description: updatedTransaction.details.trim(),
+                        amount: Number(updatedTransaction.amount),
+                        type: updatedTransaction.type,
+                        category: updatedTransaction.category
+                    })
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.status) {
+                throw new Error(result.message || "Update failed");
+            }
+
+            setTransactions(prev =>
+                prev.map(item =>
+                    item.id === updatedTransaction.id
+                        ? formatTransaction(result.data)
+                        : item
+                )
+            );
+
+            setSelectedTransaction(null);
+
+            toast.success("Transaction Updated Successfully!");
+
+        } catch (error) {
+            console.error("Update Error:", error);
+            toast.error(error.message || "Unable to update transaction!");
         }
-
-        const amount = window.prompt(
-            "Enter Amount:",
-            transaction.amount
-        );
-
-        if (amount === null) return;
-
-        if (
-            !amount.trim() ||
-            !Number.isFinite(Number(amount)) ||
-            Number(amount) <= 0
-        ) {
-            toast.error("Enter valid amount!");
-            return;
-        }
-
-        const category = window.prompt(
-            "Enter Category:",
-            transaction.category
-        );
-
-        if (category === null) return;
-
-        if (!category.trim()) {
-            toast.error("Category cannot be empty!");
-            return;
-        }
-
-        setTransactions(prev =>
-            prev.map(item =>
-                item.id === transaction.id
-                    ? {
-                        ...item,
-                        details: details.trim(),
-                        amount: Number(amount),
-                        category: category.trim()
-                    }
-                    : item
-            )
-        );
-
-        toast.success("Transaction Updated Successfully!");
 
     }, []);
+
+
+    // CANCEL UPDATE
+    const cancelUpdate = () => {
+        setSelectedTransaction(null);
+    };
 
 
     return (
@@ -210,17 +219,33 @@ function App() {
                     </div>
                 </div>
 
-                {/* Transaction Form */}
-                <TransactionForm
-                    onAddTransaction={addTransaction}
-                />
+                {/* Add Transaction / Update Transaction */}
+                {selectedTransaction ? (
+
+                    <UpdateTransactionForm
+                        transaction={selectedTransaction}
+                        onUpdateTransaction={updateTransaction}
+                        onCancel={cancelUpdate}
+                    />
+
+                ) : (
+
+                    <TransactionForm
+                        onAddTransaction={addTransaction}
+                    />
+
+                )}
 
                 {/* Transaction List */}
-                <TransactionList
-                    transactions={transactions}
-                    onDelete={deleteTransaction}
-                    onEdit={editTransaction}
-                />
+                {loading ? (
+                    <p className="no-data">Loading Transactions...</p>
+                ) : (
+                    <TransactionList
+                        transactions={transactions}
+                        onDelete={deleteTransaction}
+                        onEdit={editTransaction}
+                    />
+                )}
 
             </div>
         </>
